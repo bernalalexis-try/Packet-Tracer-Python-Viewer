@@ -99,6 +99,19 @@ def cargar_categorias(ruta_xml):
     ]
 
 
+def buscar_dispositivos(nombres, entrada):
+    """Devuelve los nombres que coinciden con lo escrito, sin importar mayúsculas.
+
+    Si alguno coincide exacto, se devuelve solo ese. Si no, todos los que
+    contienen el texto (por ejemplo "r1" encuentra "R1" y "Router-R1").
+    """
+    buscado = entrada.lower()
+    exacto = [n for n in nombres if n.lower() == buscado]
+    if exacto:
+        return exacto[:1]
+    return [n for n in nombres if buscado in n.lower()]
+
+
 def flujo_dispositivo(nombre_categoria, dispositivos, prompt, menu_func):
     if not dispositivos:
         print(f"No se encontraron {nombre_categoria} en el archivo XML.\n")
@@ -125,12 +138,19 @@ def flujo_dispositivo(nombre_categoria, dispositivos, prompt, menu_func):
             print(f"No hay ninguna opción con el número '{entrada}'.\n")
             continue
 
-        coincidencia = next((d for d in nombres if d.lower() == entrada.lower()), None)
-        if coincidencia is None:
-            print(f"No se encontró '{entrada}'.\n")
+        if not entrada:
             continue
 
-        menu_func(coincidencia, dispositivos[coincidencia])
+        coincidencias = buscar_dispositivos(nombres, entrada)
+        if not coincidencias:
+            print(f"No se encontró '{entrada}'.\n")
+            continue
+        if len(coincidencias) > 1:
+            print(f"Hay varios que coinciden con '{entrada}': {', '.join(coincidencias)}")
+            print("Escribí el nombre completo o su número.\n")
+            continue
+
+        menu_func(coincidencias[0], dispositivos[coincidencias[0]])
 
 
 def generar_reporte(categorias):
@@ -190,4 +210,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        # Ctrl+C o Ctrl+Z/Ctrl+D: se sale sin mostrar el error de Python.
+        print("\nHasta luego.")
+        sys.exit(0)

@@ -150,5 +150,21 @@ class TestMain(unittest.TestCase):
                 self.assertIn("# ROUTERS (2)", f.read())
 
 
+class TestBusqueda(unittest.TestCase):
+    NOMBRES = ["R1", "R1 (2)", "Router-Core", "SW1"]
+
+    def test_coincidencia_exacta_sin_mayusculas(self):
+        self.assertEqual(main.buscar_dispositivos(self.NOMBRES, "r1"), ["R1"])
+
+    def test_parte_del_nombre(self):
+        self.assertEqual(main.buscar_dispositivos(self.NOMBRES, "core"), ["Router-Core"])
+
+    def test_varias_coincidencias(self):
+        self.assertEqual(main.buscar_dispositivos(self.NOMBRES, "r"), ["R1", "R1 (2)", "Router-Core"])
+
+    def test_sin_coincidencias(self):
+        self.assertEqual(main.buscar_dispositivos(self.NOMBRES, "pc"), [])
+
+
 if __name__ == "__main__":
     unittest.main()
