@@ -1,6 +1,8 @@
 import argparse
 import contextlib
 import io
+import os
+import re
 import sys
 
 from viewers import (
@@ -153,18 +155,66 @@ def flujo_dispositivo(nombre_categoria, dispositivos, prompt, menu_func):
         menu_func(coincidencias[0], dispositivos[coincidencias[0]])
 
 
-def generar_reporte(categorias):
-    """Devuelve en un solo texto la sección "Todo" de cada dispositivo."""
+def texto_de(mostrar_todo, nombre, datos):
+    """Lo que imprime la sección "Todo" de un dispositivo, como texto."""
     salida = io.StringIO()
     with contextlib.redirect_stdout(salida):
-        for titulo, _, dispositivos, _, mostrar_todo in categorias:
-            if not dispositivos:
-                continue
-            print(f"\n{'#' * 60}\n# {titulo.upper()} ({len(dispositivos)})\n{'#' * 60}")
-            for nombre, datos in dispositivos.items():
-                print(f"\n----- {nombre} -----")
-                mostrar_todo(nombre, datos)
-    return salida.getvalue().lstrip("\n")
+        mostrar_todo(nombre, datos)
+    return salida.getvalue()
+
+
+def generar_reporte(categorias):
+    """Devuelve en un solo texto la sección "Todo" de cada dispositivo."""
+    partes = []
+    for titulo, _, dispositivos, _, mostrar_todo in categorias:
+        if not dispositivos:
+            continue
+        partes.append(f"\n{'#' * 60}\n# {titulo.upper()} ({len(dispositivos)})\n{'#' * 60}\n")
+        for nombre, datos in dispositivos.items():
+            partes.append(f"\n----- {nombre} -----\n")
+            partes.append(texto_de(mostrar_todo, nombre, datos))
+    return "".join(partes).lstrip("\n")
+
+
+def buscar_en_todo(categorias, buscado):
+    """Busca un texto (una IP, una VLAN, un nombre...) en todos los dispositivos.
+
+    Devuelve (categoría, dispositivo, línea) por cada línea que lo contiene,
+    sin importar mayúsculas. El nombre del dispositivo también cuenta.
+    """
+    buscado = buscado.strip().lower()
+    if not buscado:
+        return []
+    if re.fullmatch(r"[\d.]+", buscado):
+        # Una IP o un número se busca entero: "192.168.1.1" no encuentra "192.168.1.10".
+        patron = re.compile(rf"(?<![\d.]){re.escape(buscado)}(?!\.?\d)")
+        coincide = lambda texto: patron.search(texto) is not None
+    else:
+        coincide = lambda texto: buscado in texto.lower()
+    resultados = []
+    for titulo, _, dispositivos, _, mostrar_todo in categorias:
+        for nombre, datos in dispositivos.items():
+            lineas = [l.strip() for l in texto_de(mostrar_todo, nombre, datos).splitlines()]
+            encontradas = [l for l in lineas if coincide(l)]
+            if not encontradas and coincide(nombre):
+                encontradas = ["(coincide el nombre)"]
+            resultados.extend((titulo, nombre, l) for l in encontradas)
+    return resultados
+
+
+def mostrar_busqueda(categorias, buscado):
+    resultados = buscar_en_todo(categorias, buscado)
+    if not resultados:
+        print(f"No aparece '{buscado}' en ningún dispositivo.\n")
+        return
+    print(f"\n'{buscado}' aparece en:")
+    anterior = None
+    for titulo, nombre, linea in resultados:
+        if (titulo, nombre) != anterior:
+            print(f"\n  {nombre} ({titulo})")
+            anterior = (titulo, nombre)
+        print(f"    {linea}")
+    print()
 
 
 def exportar(categorias, ruta_salida):
@@ -177,6 +227,7 @@ def main():
     parser = argparse.ArgumentParser(description="Muestra los dispositivos de un .xml de Packet Tracer.")
     parser.add_argument("xml", nargs="?", help="archivo .xml descifrado con Unpacket")
     parser.add_argument("--exportar", metavar="ARCHIVO", help="guarda todo en un .txt y sale")
+    parser.add_argument("--buscar", metavar="TEXTO", help="busca una IP, VLAN o nombre en todos los dispositivos y sale")
     args = parser.parse_args()
 
     ruta_xml = encontrar_xml(args.xml)
@@ -185,13 +236,18 @@ def main():
     if args.exportar:
         exportar(categorias, args.exportar)
         return
+    if args.buscar:
+        mostrar_busqueda(categorias, args.buscar)
+        return
 
-    opcion_exportar = str(len(categorias) + 1)
+    opcion_buscar = str(len(categorias) + 1)
+    opcion_exportar = str(len(categorias) + 2)
 
     while True:
         print()
         for i, (titulo, _, dispositivos, _, _) in enumerate(categorias, start=1):
             print(f"{i}. {titulo} ({len(dispositivos)})")
+        print(f"{opcion_buscar}. Buscar una IP, VLAN o nombre en todo")
         print(f"{opcion_exportar}. Exportar todo a un .txt")
         print("0. Salir\n")
 
@@ -199,8 +255,17 @@ def main():
 
         if opcion == "0":
             sys.exit(0)
+        elif opcion == opcion_buscar:
+            buscado = input("¿Qué buscás? (ej. 192.168.1.1): ").strip()
+            if buscado:
+                mostrar_busqueda(categorias, buscado)
         elif opcion == opcion_exportar:
             ruta_salida = input("Nombre del archivo (Enter = reporte.txt): ").strip() or "reporte.txt"
+            if os.path.exists(ruta_salida):
+                respuesta = input(f"'{ruta_salida}' ya existe. ¿Reemplazarlo? (s/N): ").strip().lower()
+                if respuesta not in ("s", "si", "sí"):
+                    print("No se guardó nada.\n")
+                    continue
             exportar(categorias, ruta_salida)
         elif opcion.isdigit() and 1 <= int(opcion) <= len(categorias):
             titulo, prompt, dispositivos, menu, _ = categorias[int(opcion) - 1]

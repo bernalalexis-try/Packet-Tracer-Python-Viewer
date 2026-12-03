@@ -30,6 +30,11 @@ py unpacket.py tu_proyecto.pkt -o tu_proyecto.xml
    py main.py tu_proyecto.xml --exportar reporte.txt
    ```
    También está la opción **Exportar todo a un .txt** en el menú.
+5. Para saber qué equipos tienen una IP, una VLAN o un nombre:
+   ```
+   py main.py tu_proyecto.xml --buscar 192.168.1.1
+   ```
+   Las IPs se buscan exactas (`192.168.1.1` no encuentra `192.168.1.10`). También está en el menú como **Buscar una IP, VLAN o nombre en todo**.
 
 Si dos dispositivos tienen el mismo nombre, el segundo aparece como `Nombre (2)`.
 

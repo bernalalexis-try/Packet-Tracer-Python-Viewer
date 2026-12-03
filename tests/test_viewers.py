@@ -150,6 +150,29 @@ class TestMain(unittest.TestCase):
                 self.assertIn("# ROUTERS (2)", f.read())
 
 
+class TestBuscarEnTodo(unittest.TestCase):
+    def setUp(self):
+        self.categorias = main.cargar_categorias(EJEMPLO)
+
+    def dispositivos_con(self, texto):
+        return {nombre for _, nombre, _ in main.buscar_en_todo(self.categorias, texto)}
+
+    def test_ip_exacta(self):
+        self.assertIn("R1", self.dispositivos_con("192.168.1.1"))
+        lineas = [l for _, _, l in main.buscar_en_todo(self.categorias, "192.168.1.1")]
+        self.assertFalse(any("192.168.1.10" in l for l in lineas))  # ni la .10 ni la .100
+
+    def test_texto_sin_mayusculas(self):
+        self.assertIn("SW1", self.dispositivos_con("sw1"))
+
+    def test_sin_resultados(self):
+        self.assertEqual(main.buscar_en_todo(self.categorias, "10.99.99.99"), [])
+
+    def test_reporte_no_cambia(self):
+        reporte = main.generar_reporte(self.categorias)
+        self.assertTrue(reporte.startswith("#" * 60 + "\n# ROUTERS (2)"))
+
+
 class TestBusqueda(unittest.TestCase):
     NOMBRES = ["R1", "R1 (2)", "Router-Core", "SW1"]
 
